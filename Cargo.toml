@@ -1,0 +1,9 @@
+[package]
+name = "nord"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+wuu = { path = "../wuu" }
+minifb = "0.27"
+font8x8 = { version = "0.3", default-features = false }
