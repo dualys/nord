@@ -127,9 +127,18 @@ fn main() {
                 Key::J if ctrl => {
                     grid.focus(Direction::Down);
                 }
+
                 Key::Equal | Key::NumPadPlus => scale = (scale + 1).min(4),
                 Key::Minus | Key::NumPadMinus => scale = scale.saturating_sub(1).max(1),
-                _ => {}
+                other => {
+                    if !ctrl && !alt {
+                        if let Some(ref mut plan) = panel_plans[active] {
+                            if let Some(code) = map_wasm_key(other) {
+                                plan.on_key(code);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -296,6 +305,44 @@ fn map_key(key: Key, ctrl: bool, alt: bool) -> Option<PromptKey> {
         Key::Right => Some(PromptKey::Right),
         Key::Up => Some(PromptKey::Up),
         Key::Down => Some(PromptKey::Down),
+        _ => None,
+    }
+}
+fn map_wasm_key(key: Key) -> Option<i32> {
+    match key {
+        Key::Enter => Some(10),
+        Key::Escape => Some(27),
+        Key::Backspace => Some(8),
+        Key::Up => Some(0x100),
+        Key::Down => Some(0x101),
+        Key::Left => Some(0x102),
+        Key::Right => Some(0x103),
+        Key::A => Some('a' as i32),
+        Key::B => Some('b' as i32),
+        Key::C => Some('c' as i32),
+        Key::D => Some('d' as i32),
+        Key::E => Some('e' as i32),
+        Key::F => Some('f' as i32),
+        Key::G => Some('g' as i32),
+        Key::H => Some('h' as i32),
+        Key::I => Some('i' as i32),
+        Key::J => Some('j' as i32),
+        Key::K => Some('k' as i32),
+        Key::L => Some('l' as i32),
+        Key::M => Some('m' as i32),
+        Key::N => Some('n' as i32),
+        Key::O => Some('o' as i32),
+        Key::P => Some('p' as i32),
+        Key::Q => Some('q' as i32),
+        Key::R => Some('r' as i32),
+        Key::S => Some('s' as i32),
+        Key::T => Some('t' as i32),
+        Key::U => Some('u' as i32),
+        Key::V => Some('v' as i32),
+        Key::W => Some('w' as i32),
+        Key::X => Some('x' as i32),
+        Key::Y => Some('y' as i32),
+        Key::Z => Some('z' as i32),
         _ => None,
     }
 }

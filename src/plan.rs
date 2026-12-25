@@ -1,8 +1,12 @@
 use std::path::Path;
-
 use wasmi::{Caller, Engine, Linker, Module, Store, TypedFunc};
 use wuu::{Rect, Viewport};
 
+pub struct PlanInstance {
+    store: Store<HostState>,
+    render_fn: TypedFunc<(i32, i32), ()>,
+    on_key_fn: Option<TypedFunc<i32, ()>>,
+}
 /// Commandes de dessin émises par un Plan WASM vers son panel.
 enum DrawCmd {
     FillRect {
@@ -24,13 +28,14 @@ struct HostState {
     cmds: Vec<DrawCmd>,
 }
 
-/// Instance d'un Plan WASM isolé dans un panel.
-pub struct PlanInstance {
-    store: Store<HostState>,
-    render_fn: TypedFunc<(i32, i32), ()>,
-}
-
 impl PlanInstance {
+    /// Envoie un code touche au Plan WASM s'il exporte `on_key(i32)`.
+    pub fn on_key(&mut self, code: i32) {
+        if let Some(ref f) = self.on_key_fn {
+            let _ = f.call(&mut self.store, code);
+        }
+    }
+
     /// Charge et instancie un fichier `.wasm` en exposant les primitives `env::fill_rect` et `env::draw_text`.
     pub fn from_file(path: impl AsRef<Path>) -> Result<Self, String> {
         let wasm_bytes =
@@ -99,8 +104,13 @@ impl PlanInstance {
         let render_fn = instance
             .get_typed_func::<(i32, i32), ()>(&store, "render")
             .map_err(|e| format!("export `render(i32, i32)` manquant: {e}"))?;
+        let on_key_fn = instance.get_typed_func::<i32, ()>(&store, "on_key").ok();
 
-        Ok(Self { store, render_fn })
+        Ok(Self {
+            store,
+            render_fn,
+            on_key_fn,
+        })
     }
 
     /// Exécute `render(w, h)` dans le Plan WASM et dessine le résultat dans le `Viewport`.

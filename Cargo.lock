@@ -288,6 +288,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "geb"
+version = "0.1.0"
+dependencies = [
+ "font8x8",
+ "image",
+ "minifb",
+ "wasmi",
+ "wuu",
+]
+
+[[package]]
 name = "getrandom"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -513,17 +524,6 @@ dependencies = [
  "cfg-if",
  "libc",
  "memoffset",
-]
-
-[[package]]
-name = "nord"
-version = "0.1.0"
-dependencies = [
- "font8x8",
- "image",
- "minifb",
- "wasmi",
- "wuu",
 ]
 
 [[package]]
@@ -1136,9 +1136,10 @@ dependencies = [
 
 [[package]]
 name = "wuu"
-version = "0.3.0"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccd405a37dc70f17cf86786647b5d8427f2547fc046374e6bb067bd12d4d6c2f"
 dependencies = [
- "font8x8",
  "noun",
  "os-terminal",
  "spin 0.12.3",
