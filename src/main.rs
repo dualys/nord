@@ -2,8 +2,9 @@ use std::process::Command;
 
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
+use plan::PlanInstance;
 use wuu::{Direction, Grid, PromptKey, Rect, ScreenData, Tile, TileAction, TileMenu, TileTheme};
-
+mod plan;
 const GAP: usize = 4;
 
 const TILES: [Tile<'static>; 4] = [
@@ -22,7 +23,7 @@ struct PanelBg {
 fn main() {
     let (width, height) = detect_resolution();
 
-    // Charge jusqu'à 4 fonds d'écran (un par panel : 0=haut-gauche, 1=haut-droite, 2=bas-gauche, 3=bas-droite)
+    // Charge jusqu'à 4 fonds d'écran (un par panel : 0=HG, 1=HD, 2=BG, 3=BD)
     let mut args = std::env::args().skip(1);
     let panel_bgs: [Option<PanelBg>; 4] =
         std::array::from_fn(|_| args.next().and_then(|path| load_panel_bg(&path)));
@@ -53,6 +54,7 @@ fn main() {
     let mut grid = Grid::new();
     let mut menus = [TileMenu::new(2); 4];
     let mut panel_apps: [&str; 4] = ["[vide]"; 4];
+    let mut panel_plans: [Option<PlanInstance>; 4] = [None, None, None, None];
     let mut fuse_mode = false;
     let theme = TileTheme::default();
 
@@ -73,6 +75,14 @@ fn main() {
                 if let Some(pk) = map_key(key, ctrl, alt) {
                     if let TileAction::Selected(tile) = menus[active].handle_key(pk, &TILES) {
                         panel_apps[active] = tile.label;
+                        let wasm_path = format!("plans/{}.wasm", tile.id);
+                        panel_plans[active] = match PlanInstance::from_file(&wasm_path) {
+                            Ok(instance) => Some(instance),
+                            Err(err) => {
+                                eprintln!("[panel {active}] {wasm_path}: {err}");
+                                None
+                            }
+                        };
                     }
                 }
                 continue;
@@ -156,16 +166,27 @@ fn main() {
                         vp.fill_rect(Rect::new(0, 0, w, h), theme.background);
                     }
 
-                    vp.draw_text_8x8_scaled(12, 12, panel_apps[panel_id], scale, theme.text, glyph);
-                    if is_focused {
+                    if let Some(ref mut plan) = panel_plans[panel_id] {
+                        plan.render(&mut vp, scale, glyph);
+                    } else {
                         vp.draw_text_8x8_scaled(
                             12,
-                            12 + 12 * scale,
-                            "Space: menu | +/-: scale",
+                            12,
+                            panel_apps[panel_id],
                             scale,
-                            theme.text_muted,
+                            theme.text,
                             glyph,
                         );
+                        if is_focused {
+                            vp.draw_text_8x8_scaled(
+                                12,
+                                12 + 12 * scale,
+                                "Space: menu | +/-: scale",
+                                scale,
+                                theme.text_muted,
+                                glyph,
+                            );
+                        }
                     }
                 }
 
@@ -178,13 +199,11 @@ fn main() {
                 vp.draw_border(Rect::new(0, 0, w, h), border);
             }
         }
-
         window
             .update_with_buffer(&buffer, width, height)
             .expect("erreur de rafraîchissement du framebuffer");
     }
 }
-
 /// Détecte la résolution X11 courante via `xrandr --current` (fallback 1366x768).
 fn detect_resolution() -> (usize, usize) {
     let Ok(output) = Command::new("xrandr").arg("--current").output() else {

@@ -8,3 +8,4 @@ wuu = { path = "../wuu" }
 minifb = "0.27"
 font8x8 = { version = "0.3", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+wasmi = "2.0.6"
