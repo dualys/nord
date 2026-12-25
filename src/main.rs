@@ -1,9 +1,9 @@
+use std::process::Command;
+
 use font8x8::{BASIC_FONTS, UnicodeFonts};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
 use wuu::{Direction, Grid, PromptKey, Rect, ScreenData, Tile, TileAction, TileMenu, TileTheme};
 
-const WIDTH: usize = 960;
-const HEIGHT: usize = 600;
 const GAP: usize = 4;
 
 const TILES: [Tile<'static>; 4] = [
@@ -13,18 +13,43 @@ const TILES: [Tile<'static>; 4] = [
     Tile::new("logs", "System Logs", Some('l'), (200, 100, 255)),
 ];
 
+struct PanelBg {
+    pixels: Vec<u32>,
+    width: usize,
+    height: usize,
+}
+
 fn main() {
+    let (width, height) = detect_resolution();
+
+    // Charge jusqu'à 4 fonds d'écran (un par panel : 0=haut-gauche, 1=haut-droite, 2=bas-gauche, 3=bas-droite)
+    let mut args = std::env::args().skip(1);
+    let panel_bgs: [Option<PanelBg>; 4] =
+        std::array::from_fn(|_| args.next().and_then(|path| load_panel_bg(&path)));
+
     let mut window = Window::new(
-        "nord - wuu 2x2 Grid (Ctrl+h/j/k/l focus | Space menu | Alt+z zen | Ctrl+q quit)",
-        WIDTH,
-        HEIGHT,
-        WindowOptions::default(),
+        "nord",
+        width,
+        height,
+        WindowOptions {
+            borderless: true,
+            title: false,
+            ..WindowOptions::default()
+        },
     )
     .expect("impossible d'ouvrir la fenêtre X11");
 
     window.set_target_fps(60);
-    let mut scale: usize = 2;
-    let mut buffer = vec![0u32; WIDTH * HEIGHT];
+
+    let mut scale: usize = if width >= 2560 {
+        3
+    } else if width >= 1600 {
+        2
+    } else {
+        1
+    };
+
+    let mut buffer = vec![0u32; width * height];
     let mut grid = Grid::new();
     let mut menus = [TileMenu::new(2); 4];
     let mut panel_apps: [&str; 4] = ["[vide]"; 4];
@@ -104,9 +129,9 @@ fn main() {
                 ScreenData::from_raw_parts(
                     buffer.as_mut_ptr().cast(),
                     buffer.len() * 4,
-                    WIDTH,
-                    HEIGHT,
-                    WIDTH * 4,
+                    width,
+                    height,
+                    width * 4,
                 )
                 .unwrap()
             };
@@ -120,11 +145,17 @@ fn main() {
                 };
                 let is_focused = grid.focused() == panel_id;
                 let mut vp = screen.viewport(rect);
+
                 if menus[panel_id].is_open() {
                     menus[panel_id].render_with_font(&mut vp, &TILES, &theme, scale, glyph);
                 } else {
-                    let (w, h) = vp.size();
-                    vp.fill_rect(Rect::new(0, 0, w, h), theme.background);
+                    if let Some(ref bg) = panel_bgs[panel_id] {
+                        vp.blit_scaled(&bg.pixels, bg.width, bg.height);
+                    } else {
+                        let (w, h) = vp.size();
+                        vp.fill_rect(Rect::new(0, 0, w, h), theme.background);
+                    }
+
                     vp.draw_text_8x8_scaled(12, 12, panel_apps[panel_id], scale, theme.text, glyph);
                     if is_focused {
                         vp.draw_text_8x8_scaled(
@@ -149,9 +180,47 @@ fn main() {
         }
 
         window
-            .update_with_buffer(&buffer, WIDTH, HEIGHT)
+            .update_with_buffer(&buffer, width, height)
             .expect("erreur de rafraîchissement du framebuffer");
     }
+}
+
+/// Détecte la résolution X11 courante via `xrandr --current` (fallback 1366x768).
+fn detect_resolution() -> (usize, usize) {
+    let Ok(output) = Command::new("xrandr").arg("--current").output() else {
+        return (1366, 768);
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    if let Some(after) = text.split("current ").nth(1) {
+        let mut parts = after.split_whitespace();
+        let w = parts.next().and_then(|s| s.parse::<usize>().ok());
+        let _x = parts.next();
+        let h = parts
+            .next()
+            .map(|s| s.trim_end_matches(','))
+            .and_then(|s| s.parse::<usize>().ok());
+        if let (Some(w), Some(h)) = (w, h) {
+            if w > 0 && h > 0 {
+                return (w, h);
+            }
+        }
+    }
+    (1366, 768)
+}
+
+/// Charge une image PNG/JPG brute en `0x00RRGGBB` pour un panel.
+fn load_panel_bg(path: &str) -> Option<PanelBg> {
+    let img = image::open(path).ok()?.to_rgb8();
+    let (w, h) = img.dimensions();
+    let pixels = img
+        .pixels()
+        .map(|p| ((p[0] as u32) << 16) | ((p[1] as u32) << 8) | (p[2] as u32))
+        .collect();
+    Some(PanelBg {
+        pixels,
+        width: w as usize,
+        height: h as usize,
+    })
 }
 
 fn map_key(key: Key, ctrl: bool, alt: bool) -> Option<PromptKey> {
